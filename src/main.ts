@@ -12,17 +12,19 @@ import {
   Mesh,
   MeshBuilder,
   StandardMaterial,
+  PBRMaterial,
   VertexData,
   VertexBuffer,
   TransformNode,
   DynamicTexture,
   ShadowGenerator,
   Texture,
+  HDRCubeTexture,
 } from '@babylonjs/core';
 
 // =============================================
 // TRACKFORGE RACING
-// ENVIRONMENT ENGINE — MILESTONE 2
+// ASSET-DRIVEN ENVIRONMENT ENGINE
 // =============================================
 
 const canvas = document.getElementById('gameCanvas') as HTMLCanvasElement;
@@ -37,11 +39,11 @@ engine.setHardwareScalingLevel(1);
 
 const scene = new Scene(engine);
 
-scene.clearColor = new Color4(0.65, 0.82, 0.95, 1);
+scene.clearColor = new Color4(0.55, 0.72, 0.85, 1);
 
 scene.fogMode = Scene.FOGMODE_EXP2;
-scene.fogDensity = 0.0015;
-scene.fogColor = new Color3(0.65, 0.82, 0.95);
+scene.fogDensity = 0.0012;
+scene.fogColor = new Color3(0.55, 0.72, 0.85);
 
 // =============================================
 // CAMERA
@@ -60,6 +62,32 @@ camera.minZ = 0.1;
 scene.activeCamera = camera;
 
 // =============================================
+// HDRI ENVIRONMENT
+// =============================================
+
+const hdri = new HDRCubeTexture(
+  '/assets/environment/hdri/cloud_layers_2k.hdr',
+  scene,
+  512
+);
+
+scene.environmentTexture = hdri;
+scene.environmentIntensity = 0.8;
+
+// Display the HDRI as the actual sky.
+
+const skybox = scene.createDefaultSkybox(
+  hdri,
+  true,
+  1000,
+  0.35
+);
+
+if (skybox) {
+  skybox.isPickable = false;
+}
+
+// =============================================
 // LIGHTING
 // =============================================
 
@@ -69,8 +97,8 @@ const ambient = new HemisphericLight(
   scene
 );
 
-ambient.intensity = 0.85;
-ambient.groundColor = new Color3(0.32, 0.34, 0.26);
+ambient.intensity = 0.7;
+ambient.groundColor = new Color3(0.3, 0.34, 0.27);
 
 const sunlight = new DirectionalLight(
   'sunlight',
@@ -79,7 +107,7 @@ const sunlight = new DirectionalLight(
 );
 
 sunlight.position = new Vector3(40, 80, -30);
-sunlight.intensity = 1.7;
+sunlight.intensity = 2.0;
 
 const shadows = new ShadowGenerator(2048, sunlight);
 
@@ -88,55 +116,7 @@ shadows.blurKernel = 16;
 shadows.setDarkness(0.25);
 
 // =============================================
-// SKY
-// =============================================
-
-const sky = MeshBuilder.CreateSphere(
-  'sky',
-  {
-    diameter: 1200,
-    segments: 32,
-  },
-  scene
-);
-
-const skyTexture = new DynamicTexture(
-  'skyTexture',
-  { width: 512, height: 512 },
-  scene,
-  false
-);
-
-const skyContext = skyTexture.getContext();
-
-const skyGradient = skyContext.createLinearGradient(
-  0, 0, 0, 512
-);
-
-skyGradient.addColorStop(0, '#3479b6');
-skyGradient.addColorStop(0.45, '#85bde2');
-skyGradient.addColorStop(1, '#d4e8ef');
-
-skyContext.fillStyle = skyGradient;
-skyContext.fillRect(0, 0, 512, 512);
-
-skyTexture.update();
-
-const skyMaterial = new StandardMaterial(
-  'skyMaterial',
-  scene
-);
-
-skyMaterial.backFaceCulling = false;
-skyMaterial.disableLighting = true;
-skyMaterial.diffuseTexture = skyTexture;
-skyMaterial.emissiveColor = Color3.White();
-
-sky.material = skyMaterial;
-sky.isPickable = false;
-
-// =============================================
-// MATERIAL GENERATION
+// GRASS TEXTURE
 // =============================================
 
 function createGrassTexture() {
@@ -167,38 +147,6 @@ function createGrassTexture() {
 
   texture.uScale = 24;
   texture.vScale = 24;
-
-  return texture;
-}
-
-function createAsphaltTexture() {
-  const texture = new DynamicTexture(
-    'asphaltTexture',
-    { width: 512, height: 512 },
-    scene,
-    false
-  );
-
-  const ctx = texture.getContext();
-
-  ctx.fillStyle = '#292d30';
-  ctx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 18000; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-
-    const brightness = Math.floor(35 + Math.random() * 40);
-
-    ctx.fillStyle = `rgba(${brightness},${brightness},${brightness},0.4)`;
-
-    ctx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2);
-  }
-
-  texture.update();
-
-  texture.uScale = 1;
-  texture.vScale = 1;
 
   return texture;
 }
@@ -254,6 +202,8 @@ terrain.updateVerticesData(
   terrainPositions
 );
 
+terrain.refreshBoundingInfo();
+
 const terrainNormals: number[] = [];
 
 VertexData.ComputeNormals(
@@ -277,6 +227,56 @@ terrainMaterial.specularColor = new Color3(0.04, 0.04, 0.04);
 
 terrain.material = terrainMaterial;
 terrain.receiveShadows = true;
+
+// =============================================
+// REAL PBR ASPHALT MATERIAL
+// =============================================
+
+function createRoadMaterial() {
+  const material = new PBRMaterial(
+    'realAsphaltMaterial',
+    scene
+  );
+
+  // Actual asphalt color map.
+
+  const colorTexture = new Texture(
+    '/assets/roads/asphalt/Asphalt010_2K-JPG_Color.jpg',
+    scene,
+    false,
+    false
+  );
+
+  // Actual asphalt normal map.
+
+  const normalTexture = new Texture(
+    '/assets/roads/asphalt/Asphalt010_2K-JPG_NormalGL.jpg',
+    scene,
+    false,
+    false
+  );
+
+  material.albedoTexture = colorTexture;
+  material.bumpTexture = normalTexture;
+
+  material.bumpTexture.level = 0.7;
+
+  // Asphalt is a non-metallic, rough surface.
+
+  material.metallic = 0;
+  material.microSurface = 0.12;
+
+  material.albedoColor = Color3.White();
+  material.reflectivityColor = new Color3(0.08, 0.08, 0.08);
+
+  material.usePhysicalLightFalloff = true;
+
+  material.backFaceCulling = false;
+
+  return material;
+}
+
+const asphaltMaterial = createRoadMaterial();
 
 // =============================================
 // ROAD GENERATOR
@@ -360,19 +360,15 @@ function createRoad() {
 
   data.applyToMesh(road);
 
-  const roadMaterial = new StandardMaterial(
-    'roadMaterial',
-    scene
-  );
+  // Apply downloaded PBR material.
 
-  roadMaterial.diffuseTexture = createAsphaltTexture();
-  roadMaterial.specularColor = new Color3(0.08, 0.08, 0.08);
-
-  road.material = roadMaterial;
+  road.material = asphaltMaterial;
 
   road.receiveShadows = true;
 
+  // ==========================================
   // ROAD EDGES
+  // ==========================================
 
   const leftEdge = MeshBuilder.CreateLines(
     'leftEdge',
@@ -389,7 +385,9 @@ function createRoad() {
   leftEdge.color = new Color3(0.95, 0.95, 0.9);
   rightEdge.color = new Color3(0.95, 0.95, 0.9);
 
+  // ==========================================
   // CENTRE MARKINGS
+  // ==========================================
 
   for (let i = 0; i < segments; i += 12) {
     const end = Math.min(i + 6, segments);
@@ -445,9 +443,9 @@ leafMaterials[0].diffuseColor = new Color3(0.055, 0.25, 0.07);
 leafMaterials[1].diffuseColor = new Color3(0.10, 0.34, 0.08);
 leafMaterials[2].diffuseColor = new Color3(0.16, 0.39, 0.10);
 
-// ---------------------------------------------
+// =============================================
 // BROADLEAF TREES
-// ---------------------------------------------
+// =============================================
 
 function createBroadleafTree(
   x: number,
@@ -512,9 +510,9 @@ function createBroadleafTree(
   group.parent = vegetation;
 }
 
-// ---------------------------------------------
+// =============================================
 // PALM TREES
-// ---------------------------------------------
+// =============================================
 
 function createPalmTree(
   x: number,
@@ -545,8 +543,6 @@ function createPalmTree(
   trunk.parent = group;
 
   shadows.addShadowCaster(trunk);
-
-  // Palm fronds
 
   for (let i = 0; i < 9; i++) {
     const angle = (i / 9) * Math.PI * 2;
@@ -580,11 +576,10 @@ function createPalmTree(
       scene
     );
 
-    const palmMaterial = leafMaterials[
+    frond.material = leafMaterials[
       i % leafMaterials.length
     ];
 
-    frond.material = palmMaterial;
     frond.parent = group;
 
     shadows.addShadowCaster(frond);
@@ -618,8 +613,6 @@ function createEnvironment() {
         );
       }
 
-      // Additional background vegetation
-
       for (let j = 0; j < 2; j++) {
         const backgroundX =
           roadCenter(z) +
@@ -650,5 +643,5 @@ window.addEventListener('resize', () => {
 });
 
 console.log(
-  'TRACKFORGE RACING — ENVIRONMENT ENGINE ONLINE'
+  'TRACKFORGE RACING — ASSET-DRIVEN ENVIRONMENT ONLINE'
 );
