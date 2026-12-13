@@ -65,27 +65,49 @@ scene.activeCamera = camera;
 // HDRI ENVIRONMENT
 // =============================================
 
+console.log('TRACKFORGE: Loading HDR environment...');
+
 const hdri = new HDRCubeTexture(
   '/assets/environment/hdri/cloud_layers_2k.hdr',
   scene,
-  512
+  512,
+  false,
+  true,
+  false,
+  true,
+
+  // Successful loading
+  () => {
+    console.log('TRACKFORGE: HDRI LOADED SUCCESSFULLY');
+    console.log('HDRI ready:', hdri.isReady());
+  },
+
+  // Loading failure
+  (message, exception) => {
+    console.error('TRACKFORGE: HDRI FAILED TO LOAD');
+    console.error(message, exception);
+  }
 );
 
 scene.environmentTexture = hdri;
-scene.environmentIntensity = 0.8;
+scene.environmentIntensity = 1.0;
 
-// Display the HDRI as the actual sky.
+// Create actual HDR skybox
 
 const skybox = scene.createDefaultSkybox(
   hdri,
   true,
   1000,
-  0.35
+  0
 );
 
 if (skybox) {
   skybox.isPickable = false;
+  skybox.infiniteDistance = true;
+  skybox.renderingGroupId = 0;
 }
+
+console.log('TRACKFORGE: HDRI environment initialized');
 
 // =============================================
 // LIGHTING
